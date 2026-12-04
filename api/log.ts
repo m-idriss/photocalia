@@ -4,7 +4,42 @@ const ALLOWED_LEVELS = ['error', 'warn', 'info'] as const;
 const ALLOWED_ORIGINS = new Set(['https://photocalia.com', 'https://www.photocalia.com']);
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_CONTEXT_LENGTH = 100;
-const MAX_DATA_LENGTH = 4000;
+// Only log known application events. Client-provided messages, context and
+// arbitrary data may contain filenames, URLs, credentials or calendar text.
+const KNOWN_EVENTS = new Map<string, readonly string[]>([
+  [
+    'AuthService',
+    [
+      'Firebase not configured - sign in unavailable',
+      'Firebase not configured - sign out unavailable',
+      'Error signing in with Google',
+      'Error signing out',
+    ],
+  ],
+  ['CalendarView', ['Error loading FullCalendar']],
+  [
+    'Converter',
+    [
+      'Failed to fetch quota status',
+      'Error handling shared files',
+      'Could not preserve checkout draft',
+      'Failed to parse ICS',
+      'Failed to parse repaired ICS',
+      'Sign in error',
+    ],
+  ],
+  ['ConverterService', ['Failed to fetch plans']],
+  ['FilePreparationService', ['Error converting PDF to images']],
+  ['GitHubService', ['Release API call failed or timed out']],
+  ['GlobalErrorHandler', ['Unhandled application error']],
+  ['Header', ['Sign in error', 'Sign out error']],
+  ['HttpClient', []],
+  ['LanguageService', ['Failed to load language "en"', 'Failed to load language "fr"']],
+  ['Stats', ['Failed to load statistics']],
+  ['StatsService', ['Statistics API call failed or timed out']],
+]);
+
+const HTTP_FAILURE = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (0|[1-5][0-9]{2}) [0-9]{1,9}ms$/;
 
 export default function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -16,7 +51,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(403).json({ error: 'Origin not allowed' });
   }
 
-  const { level, message, context, data } = req.body ?? {};
+  const { level, message, context } = req.body ?? {};
 
   if (
     typeof message !== 'string' ||
@@ -29,21 +64,13 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Invalid payload' });
   }
 
-  let safeData: string | undefined;
-  if (data !== undefined) {
-    try {
-      safeData = JSON.stringify(data).slice(0, MAX_DATA_LENGTH);
-    } catch {
-      safeData = '[unserializable]';
-    }
-  }
-
+  const knownEvents = typeof context === 'string' ? KNOWN_EVENTS.get(context) : undefined;
+  const isHttpFailure = context === 'HttpClient' && HTTP_FAILURE.exec(message)?.[0] === message;
   const entry = {
     level,
-    message,
-    context,
+    message: isHttpFailure || knownEvents?.includes(message) ? message : 'Client log event',
+    ...(knownEvents && { context }),
     timestamp: new Date().toISOString(),
-    ...(safeData !== undefined && { data: safeData }),
   };
 
   if (level === 'error') {

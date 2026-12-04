@@ -8,21 +8,14 @@ export const loggingInterceptor: HttpInterceptorFn = (req, next) => {
   const startTime = Date.now();
 
   // Skip logging requests to /api/log to avoid infinite loops
-  if (req.url.includes('/api/log')) {
+  if (safeRequestPath(req.url) === '/api/log') {
     return next(req);
   }
 
   return next(req).pipe(
     catchError((error) => {
       const duration = Date.now() - startTime;
-      logger.error(
-        `${req.method} ${safeRequestPath(req.url)} ${error.status ?? 0} ${duration}ms`,
-        'HttpClient',
-        {
-          statusText: error.statusText,
-          message: error.message,
-        },
-      );
+      logger.error(`${req.method} ${error.status ?? 0} ${duration}ms`, 'HttpClient');
       return throwError(() => error);
     }),
   );
