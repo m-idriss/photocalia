@@ -41,7 +41,7 @@ export class LoggerService {
         }),
       );
     } else {
-      this.sendToServer('warn', message, context, data);
+      this.sendToServer('warn', message, context);
     }
   }
 
@@ -57,22 +57,17 @@ export class LoggerService {
         }),
       );
     } else {
-      this.sendToServer('error', message, context, data);
+      this.sendToServer('error', message, context);
     }
   }
 
-  private sendToServer(
-    level: 'info' | 'error' | 'warn',
-    message: string,
-    context?: string,
-    data?: unknown,
-  ): void {
+  private sendToServer(level: 'info' | 'error' | 'warn', message: string, context?: string): void {
     if (!this.isVercel) return;
     try {
       fetch('/api/log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level, message, context, data }),
+        body: JSON.stringify({ level, message, context }),
       }).catch(() => undefined);
     } catch {
       // Silently ignore — logging should never break the app

@@ -49,7 +49,9 @@ src/environments/environment.local.ts
 # Firebase logs
 firebase-debug.log
 .vercel
-.env*.local
+.env
+.env.*
+!.env.example
 # Playwright
 /test-results/
 /playwright-report/
